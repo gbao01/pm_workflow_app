@@ -1,0 +1,37 @@
+{
+  "name": "pm_tool",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "db:migrate": "node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs migrate"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@neondatabase/serverless": "^1.2.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "googleapis": "^190.0.0",
+    "next": "15.5.29",
+    "next-auth": "^5.0.0-beta.32",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "typescript": "^5"
+  }
+}

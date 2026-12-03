@@ -1,0 +1,15 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem;
+}
+
+.nav { display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 0.5rem; margin-bottom: 1rem; }
+.nav .spacer { flex: 1; }
+section { margin-bottom: 2rem; }
+label { display: block; margin: 0.4rem 0; }
+.card { border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem; margin: 0.75rem 0; }
+.row { display: flex; gap: 1rem; align-items: center; }
+.row label { margin: 0; }
+.msg { background: #eef6ff; padding: 0.5rem; border-radius: 4px; }
+.msg.warning { background: #fff4e5; border: 1px solid #f0a040; }
+input[type='text'], input:not([type]), input[type='password'] { min-width: 18rem; }
