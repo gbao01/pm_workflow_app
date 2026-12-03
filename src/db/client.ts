@@ -5,11 +5,12 @@ import * as schema from '@/db/schema';
 import { env } from '@/lib/env';
 
 // Satisfied by both the Neon HTTP driver (prod) and PGlite (tests).
-export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+// Neon HTTP: no transactions, so `transaction` is omitted to make the compiler forbid it.
+export type Db = Omit<PgDatabase<PgQueryResultHKT, typeof schema>, 'transaction'>;
 
 let cached: Db | undefined;
 
 export function getDb(): Db {
-  cached ??= drizzle(neon(env.DATABASE_URL), { schema }) as unknown as Db;
+  cached ??= drizzle(neon(env.DATABASE_URL), { schema });
   return cached;
 }

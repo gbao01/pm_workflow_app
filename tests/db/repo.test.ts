@@ -19,6 +19,13 @@ describe('claimRun / finishRun', () => {
     expect(await repo.claimRun(db, 'daily', 'am', '2026-12-03', t0)).toBe(true);
     expect(await repo.claimRun(db, 'daily', 'am', '2026-12-03', t0)).toBe(false);
   });
+  it('concurrent claims: exactly one wins', async () => {
+    const results = await Promise.all([
+      repo.claimRun(db, 'daily', 'am', '2026-12-03', t0),
+      repo.claimRun(db, 'daily', 'am', '2026-12-03', t0),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
   it('false after success', async () => {
     await repo.claimRun(db, 'daily', 'am', '2026-12-03', t0);
     await repo.finishRun(db, 'daily', 'am', '2026-12-03', true);
