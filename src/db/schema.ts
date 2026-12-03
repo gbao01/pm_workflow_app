@@ -1,3 +1,4 @@
+import type { DailyReportData } from '@/domain/report';
 import {
   boolean,
   integer,
@@ -83,7 +84,7 @@ export const reminders = pgTable('reminders', {
 export const reports = pgTable('reports', {
   date: text('date').primaryKey(),
   digestText: text('digest_text').notNull(),
-  data: jsonb('data').$type<unknown>().notNull(),
+  data: jsonb('data').$type<DailyReportData>().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

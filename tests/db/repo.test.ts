@@ -88,9 +88,9 @@ describe('projects/members/reminders/reports', () => {
     expect(await repo.remindersOn(db, p.id, '2026-12-02')).toHaveLength(1);
   });
   it('reports save/get/list; save overwrites', async () => {
-    await repo.saveReport(db, '2026-12-02', 'd1', { a: 1 });
-    await repo.saveReport(db, '2026-12-03', 'd2', { a: 2 });
-    await repo.saveReport(db, '2026-12-03', 'd3', { a: 3 });
+    await repo.saveReport(db, '2026-12-02', 'd1', { date: 'x', projects: [], aiSummary: 'a1' });
+    await repo.saveReport(db, '2026-12-03', 'd2', { date: 'x', projects: [], aiSummary: 'a2' });
+    await repo.saveReport(db, '2026-12-03', 'd3', { date: 'x', projects: [], aiSummary: 'a3' });
     expect((await repo.getReport(db, '2026-12-03'))?.digestText).toBe('d3');
     expect(await repo.getReport(db, '1999-01-01')).toBeNull();
     expect(await repo.listReportDates(db)).toEqual(['2026-12-03', '2026-12-02']);

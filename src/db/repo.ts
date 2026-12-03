@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { cronRuns, members, projects, reminders, reports, settings } from '@/db/schema';
 import type { Member, Settings } from '@/db/schema';
+import type { DailyReportData } from '@/domain/report';
 import { decrypt, encrypt } from '@/lib/crypto';
 
 const RUNNING_TTL_MS = 10 * 60_000;
@@ -103,7 +104,7 @@ export async function remindersOn(db: Db, projectId: number, date: string) {
     .orderBy(reminders.id);
 }
 
-export async function saveReport(db: Db, date: string, digestText: string, data: unknown): Promise<void> {
+export async function saveReport(db: Db, date: string, digestText: string, data: DailyReportData): Promise<void> {
   await db
     .insert(reports)
     .values({ date, digestText, data })
