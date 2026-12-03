@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "pm_tool",
-  description: "Daily Backlog reminders via Google Chat",
+  description: "Nhắc việc Backlog hằng ngày qua Google Chat",
 };
 
 export default function RootLayout({
