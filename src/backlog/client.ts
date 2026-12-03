@@ -3,6 +3,8 @@ import type { BacklogIssue, BacklogStatus, BacklogUser } from './types';
 export type { BacklogIssue, BacklogStatus, BacklogUser } from './types';
 
 const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+const TIMEOUT_MS = 10_000;
 
 export class BacklogError extends Error {
   status: number;
@@ -52,14 +54,24 @@ export class BacklogClient {
     // Never let the apiKey (in the query string) reach an error message.
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.baseUrl}${path}?${qs.toString()}`);
-    } catch {
+      res = await this.fetchFn(`${this.baseUrl}${path}?${qs.toString()}`, {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new Error(`Backlog không phản hồi (quá 10 giây) tại ${path}`);
+      }
       throw new Error(`Không gọi được Backlog tại ${path}`);
     }
     if (!res.ok) throw new BacklogError(res.status, path);
     try {
       return await res.json();
-    } catch {
+    } catch (err) {
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new Error(`Backlog không phản hồi (quá 10 giây) tại ${path}`);
+      }
       throw new Error(`Backlog trả về dữ liệu không hợp lệ tại ${path}`);
     }
   }
@@ -85,7 +97,8 @@ export class BacklogClient {
     updatedSince?: string;
   }): Promise<BacklogIssue[]> {
     const all: BacklogIssue[] = [];
-    for (let offset = 0; ; offset += PAGE_SIZE) {
+    // Cap pages so one huge project cannot eat the whole time budget; keep what we have.
+    for (let page = 0, offset = 0; page < MAX_PAGES; page++, offset += PAGE_SIZE) {
       const params = new URLSearchParams();
       params.append('projectId[]', String(q.projectId));
       for (const id of q.statusIds ?? []) params.append('statusId[]', String(id));

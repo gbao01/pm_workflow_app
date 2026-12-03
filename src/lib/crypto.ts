@@ -19,7 +19,8 @@ export function decrypt(token: string): string {
   const parts = token.split('.');
   if (parts.length !== 3) throw new Error('Invalid encrypted token');
   const [iv, tag, ct] = parts.map((p) => Buffer.from(p, 'base64'));
-  const decipher = createDecipheriv('aes-256-gcm', key(), iv);
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('Invalid encrypted token');
+  const decipher = createDecipheriv('aes-256-gcm', key(), iv, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
 }

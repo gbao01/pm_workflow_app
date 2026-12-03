@@ -38,3 +38,16 @@ describe('createChatSender', () => {
     await expect(createChatSender('{}', chat as never).postToUserDm('users/x', 't')).rejects.toThrow(/Không tìm thấy tin nhắn riêng với users\/x/);
   });
 });
+
+describe('createChatSender service account JSON', () => {
+  it('throws a clear error without echoing the invalid JSON', () => {
+    let err: unknown;
+    try {
+      createChatSender('{"private_key": "SECRET');
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('GOOGLE_SERVICE_ACCOUNT_JSON không phải JSON hợp lệ');
+  });
+});

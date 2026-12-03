@@ -15,13 +15,22 @@ export interface ChatApi {
   };
 }
 
+function parseServiceAccount(json: string): object {
+  try {
+    return JSON.parse(json);
+  } catch {
+    // Never echo the original parse error: it may contain part of the private key.
+    throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON không phải JSON hợp lệ');
+  }
+}
+
 export function createChatSender(serviceAccountJson: string, chatApi?: ChatApi): ChatSender {
   const chat: ChatApi =
     chatApi ??
     (google.chat({
       version: 'v1',
       auth: new google.auth.GoogleAuth({
-        credentials: JSON.parse(serviceAccountJson),
+        credentials: parseServiceAccount(serviceAccountJson),
         scopes: ['https://www.googleapis.com/auth/chat.bot'],
       }),
     }) as unknown as ChatApi);

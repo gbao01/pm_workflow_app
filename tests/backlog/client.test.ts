@@ -100,3 +100,29 @@ describe('BacklogClient', () => {
     expect(err.message).not.toContain('SECRETKEY');
   });
 });
+
+describe('BacklogClient time budget', () => {
+  it('passes an abort signal to fetch', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(json({ id: 1, name: 'P' }));
+    const c = new BacklogClient('https://x', 'K', fetchFn as unknown as typeof fetch);
+    await c.getProject('P');
+    expect(fetchFn.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+  it('timeout -> Vietnamese error with path only, no apiKey', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    const c = new BacklogClient('https://x', 'SECRETKEY', fetchFn as unknown as typeof fetch);
+    const err = await c.getProject('P').catch((e) => e);
+    expect(err.message).toBe('Backlog không phản hồi (quá 10 giây) tại /api/v2/projects/P');
+  });
+  it('listIssues stops after 50 pages and keeps results', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockImplementation(async () => json(Array.from({ length: 100 }, (_, i) => rawIssue(i))));
+    const c = new BacklogClient('https://x', 'K', fetchFn as unknown as typeof fetch);
+    const issues = await c.listIssues({ projectId: 1 });
+    expect(fetchFn).toHaveBeenCalledTimes(50);
+    expect(issues).toHaveLength(5000);
+  });
+});

@@ -23,3 +23,15 @@ describe('crypto', () => {
     expect(() => decrypt(`${iv}.${tag}.${bad.toString('base64')}`)).toThrow();
   });
 });
+
+describe('crypto token validation', () => {
+  it('rejects a truncated auth tag', () => {
+    const [iv, tag, ct] = encrypt('abc').split('.');
+    const short = Buffer.from(tag, 'base64').subarray(0, 4).toString('base64');
+    expect(() => decrypt(`${iv}.${short}.${ct}`)).toThrow('Invalid encrypted token');
+  });
+  it('rejects a wrong-length iv', () => {
+    const [, tag, ct] = encrypt('abc').split('.');
+    expect(() => decrypt(`${Buffer.alloc(8).toString('base64')}.${tag}.${ct}`)).toThrow('Invalid encrypted token');
+  });
+});
