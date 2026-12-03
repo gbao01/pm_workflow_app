@@ -1,7 +1,7 @@
 import * as repo from '@/db/repo';
 import { statusIdsIn } from '@/domain/status';
 import { classifyOpenIssues, nextAttempt } from '@/domain/classify';
-import { buildMorningMessage, type ReminderLine } from '@/domain/morning-message';
+import { composeMorningMessage, type ReminderLine } from '@/domain/morning-message';
 import type { Deps } from '@/jobs/deps';
 
 export interface ProjectRunResult {
@@ -57,16 +57,17 @@ export async function runMorning(deps: Deps, date: string): Promise<ProjectRunRe
         }
         lines.push({ item, attempt });
       }
-      const text = buildMorningMessage({ projectName: project.name, today: date, lines, members });
-      if (text === null) {
+      const msg = composeMorningMessage({ projectName: project.name, today: date, lines, members });
+      if (msg === null) {
         await repo.finishRun(db, key, SLOT, date, true);
         results.push({ projectKey: key, status: 'empty' });
         continue;
       }
-      await deps.chat.postToSpace(project.chatSpaceName, text);
+      await deps.chat.postToSpace(project.chatSpaceName, msg.text);
       await repo.insertReminders(
         db,
-        lines.map((l) => ({
+        // Only lines actually shown count as a reminder ("nhắc lần N").
+        msg.shown.map((l) => ({
           projectId: project.id,
           issueKey: l.item.issue.issueKey,
           date,

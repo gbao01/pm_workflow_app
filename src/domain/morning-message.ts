@@ -20,16 +20,28 @@ function formatLine({ item, attempt }: ReminderLine): string {
   return `• ${issue.issueKey} ${truncate(issue.summary)} — ${tail}`;
 }
 
-export function buildMorningMessage(input: {
+export const MAX_LINES_PER_GROUP = 5;
+export const MAX_MESSAGE_CHARS = 4000;
+const FOOTER = 'Cập nhật tiến độ trên Backlog giúp mình nhé.';
+
+export interface MorningMessageInput {
   projectName: string;
   today: string;
   lines: ReminderLine[];
   members: Map<number, Member>;
-}): string | null {
+}
+
+/**
+ * Builds the morning message with caps (5 lines per assignee group, 4000 chars overall)
+ * and returns which reminder lines actually appear in it.
+ */
+export function composeMorningMessage(
+  input: MorningMessageInput,
+): { text: string; shown: ReminderLine[] } | null {
   const { projectName, today, lines, members } = input;
   if (lines.length === 0) return null;
 
-  interface Group { sortKey: string; title: string; unassigned: boolean; lines: string[] }
+  interface Group { sortKey: string; title: string; unassigned: boolean; lines: ReminderLine[] }
   const groups = new Map<string, Group>();
   for (const l of lines) {
     const { assigneeId, assigneeName } = l.item.issue;
@@ -49,7 +61,7 @@ export function buildMorningMessage(input: {
         lines: [],
       };
     }
-    g.lines.push(formatLine(l));
+    g.lines.push(l);
     groups.set(key, g);
   }
 
@@ -58,8 +70,34 @@ export function buildMorningMessage(input: {
   );
 
   const [, mm, dd] = today.split('-');
-  const out: string[] = [`📋 *Việc hôm nay — ${projectName}* (${dd}/${mm})`, ''];
-  for (const g of ordered) out.push(g.title, ...g.lines, '');
-  out.push('Cập nhật tiến độ trên Backlog giúp mình nhé.');
-  return out.join('\n');
+  const header = [`📋 *Việc hôm nay — ${projectName}* (${dd}/${mm})`, ''];
+  const blocks = ordered.map((g) => {
+    const shown = g.lines.slice(0, MAX_LINES_PER_GROUP);
+    const hidden = g.lines.length - shown.length;
+    const out = [g.title, ...shown.map(formatLine)];
+    if (hidden > 0) out.push(`• …và ${hidden} việc khác`);
+    out.push('');
+    return { out, shown, total: g.lines.length };
+  });
+
+  const render = (body: string[], tail: string[]) => [...header, ...body, ...tail, FOOTER].join('\n');
+  const body: string[] = [];
+  const shown: ReminderLine[] = [];
+  let i = 0;
+  for (; i < blocks.length; i++) {
+    const rest = blocks.slice(i + 1).reduce((s, b) => s + b.total, 0);
+    const tail = rest > 0 ? [`…và ${rest} việc khác (xem trên Backlog)`, ''] : [];
+    const candidate = [...body, ...blocks[i].out];
+    // Always keep the first group; afterwards only whole groups that fit.
+    if (i > 0 && render(candidate, tail).length > MAX_MESSAGE_CHARS) break;
+    body.push(...blocks[i].out);
+    shown.push(...blocks[i].shown);
+  }
+  const dropped = blocks.slice(i).reduce((s, b) => s + b.total, 0);
+  const tail = dropped > 0 ? [`…và ${dropped} việc khác (xem trên Backlog)`, ''] : [];
+  return { text: render(body, tail), shown };
+}
+
+export function buildMorningMessage(input: MorningMessageInput): string | null {
+  return composeMorningMessage(input)?.text ?? null;
 }

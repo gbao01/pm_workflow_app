@@ -177,4 +177,13 @@ describe('runMorning', () => {
     const run = (await db.select().from(cronRuns)).find((r) => r.scope === 'B');
     expect(run?.status).toBe('failed');
   });
+
+  it('reminders only for lines shown in the (capped) message', async () => {
+    issuesByProject[100] = [];
+    issuesByProject[200] = Array.from({ length: 7 }, (_, i) => issue({ issueKey: `B-${i + 1}` }));
+    await runMorning(deps(), DATE);
+    expect(posts[0].text).toContain('• …và 2 việc khác');
+    const rows = await repo.remindersOn(db, projB, DATE);
+    expect(rows.map((r) => r.issueKey)).toEqual(['B-1', 'B-2', 'B-3', 'B-4', 'B-5']);
+  });
 });
