@@ -11,6 +11,7 @@ export interface ProjectRunResult {
 }
 
 const SLOT = 'morning';
+const NO_OPEN_STATUS = 'Chưa có trạng thái nào thuộc nhóm "mở" trong ánh xạ trạng thái';
 const NO_KEY = 'Chưa cấu hình Backlog API key';
 
 export async function runMorning(deps: Deps, date: string): Promise<ProjectRunResult[]> {
@@ -41,9 +42,11 @@ export async function runMorning(deps: Deps, date: string): Promise<ProjectRunRe
     try {
       if (setupError !== null || apiKey === null) throw new Error(setupError ?? NO_KEY);
       const backlog = deps.backlog(apiKey, baseUrl);
+      const openIds = statusIdsIn(project.statusMap, 'open');
+      if (openIds.length === 0) throw new Error(NO_OPEN_STATUS);
       const issues = await backlog.listIssues({
         projectId: project.backlogProjectId,
-        statusIds: statusIdsIn(project.statusMap, 'open'),
+        statusIds: openIds,
       });
       const lines: ReminderLine[] = [];
       for (const item of classifyOpenIssues(issues, date)) {

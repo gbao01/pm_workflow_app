@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { createTestDb } from '../helpers/db';
 import type { Db } from '@/db/client';
@@ -150,5 +151,30 @@ describe('runMorning', () => {
     ]);
     const runs = await db.select().from(cronRuns);
     expect(runs.every((r) => r.status === 'failed' && r.error === 'Chưa cấu hình Backlog API key')).toBe(true);
+  });
+
+  it('no open statuses in map -> failed, listIssues not called, no post', async () => {
+    await db.update(projects).set({ statusMap: { '1': 'closed' } }).where(eq(projects.id, projB));
+    issuesByProject[100] = [];
+    issuesByProject[200] = [issue({ issueKey: 'B-1' })];
+    const d = deps();
+    const calls: number[] = [];
+    const inner = d.backlog;
+    d.backlog = (k, u) => ({
+      ...inner(k, u),
+      listIssues: async (q) => {
+        calls.push(q.projectId);
+        return inner(k, u).listIssues(q);
+      },
+    });
+    const res = await runMorning(d, DATE);
+    expect(res.find((r) => r.projectKey === 'B')).toMatchObject({
+      status: 'failed',
+      error: 'Chưa có trạng thái nào thuộc nhóm "mở" trong ánh xạ trạng thái',
+    });
+    expect(calls).not.toContain(200);
+    expect(posts).toHaveLength(0);
+    const run = (await db.select().from(cronRuns)).find((r) => r.scope === 'B');
+    expect(run?.status).toBe('failed');
   });
 });
