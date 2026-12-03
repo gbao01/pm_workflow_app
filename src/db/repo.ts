@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { cronRuns, members, projects, reminders, reports, settings } from '@/db/schema';
-import type { Member, Settings } from '@/db/schema';
+import { cronRuns, members, projectMembers, projects, reminders, reports, settings } from '@/db/schema';
+import type { Member, Project, Settings } from '@/db/schema';
 import type { DailyReportData } from '@/domain/report';
 import { decrypt, encrypt } from '@/lib/crypto';
 
@@ -119,4 +119,80 @@ export async function getReport(db: Db, date: string) {
 export async function listReportDates(db: Db): Promise<string[]> {
   const rows = await db.select({ date: reports.date }).from(reports).orderBy(desc(reports.date));
   return rows.map((r) => r.date);
+}
+
+export async function listAllProjects(db: Db): Promise<Project[]> {
+  return db.select().from(projects).orderBy(projects.id);
+}
+
+export async function getProject(db: Db, id: number): Promise<Project | null> {
+  const [row] = await db.select().from(projects).where(eq(projects.id, id));
+  return row ?? null;
+}
+
+export async function insertProject(db: Db, row: typeof projects.$inferInsert): Promise<Project> {
+  const [p] = await db.insert(projects).values(row).returning();
+  return p;
+}
+
+export async function updateProjectRow(
+  db: Db,
+  id: number,
+  patch: Partial<Pick<Project, 'enabled' | 'chatSpaceName' | 'statusMap'>>,
+): Promise<void> {
+  if (Object.keys(patch).length === 0) return;
+  await db.update(projects).set(patch).where(eq(projects.id, id));
+}
+
+/** Insert or refresh name by backlogUserId; never overwrites chatUserId. */
+export async function upsertMember(
+  db: Db,
+  m: { backlogUserId: number; displayName: string },
+): Promise<Member> {
+  const [row] = await db
+    .insert(members)
+    .values({ backlogUserId: m.backlogUserId, displayName: m.displayName })
+    .onConflictDoUpdate({ target: members.backlogUserId, set: { displayName: m.displayName } })
+    .returning();
+  return row;
+}
+
+/** Link a member to a project; an existing link (and its role) is left untouched. */
+export async function upsertProjectMember(db: Db, projectId: number, memberId: number): Promise<void> {
+  await db.insert(projectMembers).values({ projectId, memberId }).onConflictDoNothing();
+}
+
+export async function listProjectMembers(db: Db, projectId: number) {
+  return db
+    .select({
+      id: members.id,
+      backlogUserId: members.backlogUserId,
+      displayName: members.displayName,
+      chatUserId: members.chatUserId,
+      role: projectMembers.role,
+      projectId: projectMembers.projectId,
+    })
+    .from(projectMembers)
+    .innerJoin(members, eq(members.id, projectMembers.memberId))
+    .where(eq(projectMembers.projectId, projectId))
+    .orderBy(members.displayName);
+}
+
+export async function updateMemberRow(
+  db: Db,
+  id: number,
+  patch: { chatUserId?: string | null },
+): Promise<void> {
+  if (patch.chatUserId !== undefined) {
+    await db.update(members).set({ chatUserId: patch.chatUserId }).where(eq(members.id, id));
+  }
+}
+
+/** Role lives on project_members; without projectId it applies to every project of the member. */
+export async function updateMemberRole(db: Db, memberId: number, role: string, projectId?: number): Promise<void> {
+  const where =
+    projectId === undefined
+      ? eq(projectMembers.memberId, memberId)
+      : and(eq(projectMembers.memberId, memberId), eq(projectMembers.projectId, projectId));
+  await db.update(projectMembers).set({ role }).where(where);
 }
