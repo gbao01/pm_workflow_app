@@ -1,0 +1,121 @@
+import { and, desc, eq, sql } from 'drizzle-orm';
+import type { Db } from '@/db/client';
+import { cronRuns, members, projects, reminders, reports, settings } from '@/db/schema';
+import type { Member, Settings } from '@/db/schema';
+import { decrypt, encrypt } from '@/lib/crypto';
+
+const RUNNING_TTL_MS = 10 * 60_000;
+
+/** Returns true if the caller now owns the run. `now` is injectable for tests. */
+export async function claimRun(
+  db: Db,
+  scope: string,
+  slot: string,
+  date: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const staleBefore = new Date(now.getTime() - RUNNING_TTL_MS);
+  // Insert, or take over only a failed row / a stale running row. Atomic in one statement.
+  const rows = await db
+    .insert(cronRuns)
+    .values({ scope, slot, date, status: 'running', updatedAt: now })
+    .onConflictDoUpdate({
+      target: [cronRuns.scope, cronRuns.slot, cronRuns.date],
+      set: { status: 'running', error: null, updatedAt: now },
+      setWhere: sql`${cronRuns.status} = 'failed' or (${cronRuns.status} = 'running' and ${cronRuns.updatedAt} <= ${staleBefore.toISOString()}::timestamptz)`,
+    })
+    .returning({ id: cronRuns.id });
+  return rows.length > 0;
+}
+
+export async function finishRun(
+  db: Db,
+  scope: string,
+  slot: string,
+  date: string,
+  ok: boolean,
+  error?: string,
+): Promise<void> {
+  await db
+    .update(cronRuns)
+    .set({ status: ok ? 'success' : 'failed', error: ok ? null : (error ?? null), updatedAt: new Date() })
+    .where(and(eq(cronRuns.scope, scope), eq(cronRuns.slot, slot), eq(cronRuns.date, date)));
+}
+
+export async function getSettings(db: Db): Promise<Settings> {
+  await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
+  const [row] = await db.select().from(settings).where(eq(settings.id, 1));
+  return row;
+}
+
+export type SettingsPatch = Partial<Omit<Settings, 'id' | 'backlogApiKeyEnc'>> & {
+  /** Plaintext; stored encrypted. */
+  backlogApiKey?: string;
+};
+
+export async function updateSettings(db: Db, patch: SettingsPatch): Promise<Settings> {
+  await getSettings(db);
+  const { backlogApiKey, ...rest } = patch;
+  const set: Partial<typeof settings.$inferInsert> = { ...rest };
+  if (backlogApiKey !== undefined) set.backlogApiKeyEnc = encrypt(backlogApiKey);
+  if (Object.keys(set).length > 0) await db.update(settings).set(set).where(eq(settings.id, 1));
+  return getSettings(db);
+}
+
+export async function getBacklogApiKey(db: Db): Promise<string | null> {
+  const s = await getSettings(db);
+  return s.backlogApiKeyEnc ? decrypt(s.backlogApiKeyEnc) : null;
+}
+
+export async function listEnabledProjects(db: Db) {
+  return db.select().from(projects).where(eq(projects.enabled, true)).orderBy(projects.id);
+}
+
+export async function listMembers(db: Db): Promise<Map<number, Member>> {
+  const rows = await db.select().from(members);
+  return new Map(rows.map((m) => [m.backlogUserId, m]));
+}
+
+export async function lastReminder(
+  db: Db,
+  projectId: number,
+  issueKey: string,
+): Promise<{ attempt: number; sentAt: Date } | null> {
+  const [row] = await db
+    .select({ attempt: reminders.attempt, sentAt: reminders.sentAt })
+    .from(reminders)
+    .where(and(eq(reminders.projectId, projectId), eq(reminders.issueKey, issueKey)))
+    .orderBy(desc(reminders.sentAt), desc(reminders.id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function insertReminders(db: Db, rows: (typeof reminders.$inferInsert)[]): Promise<void> {
+  if (rows.length === 0) return;
+  await db.insert(reminders).values(rows);
+}
+
+export async function remindersOn(db: Db, projectId: number, date: string) {
+  return db
+    .select()
+    .from(reminders)
+    .where(and(eq(reminders.projectId, projectId), eq(reminders.date, date)))
+    .orderBy(reminders.id);
+}
+
+export async function saveReport(db: Db, date: string, digestText: string, data: unknown): Promise<void> {
+  await db
+    .insert(reports)
+    .values({ date, digestText, data })
+    .onConflictDoUpdate({ target: reports.date, set: { digestText, data, createdAt: new Date() } });
+}
+
+export async function getReport(db: Db, date: string) {
+  const [row] = await db.select().from(reports).where(eq(reports.date, date));
+  return row ?? null;
+}
+
+export async function listReportDates(db: Db): Promise<string[]> {
+  const rows = await db.select({ date: reports.date }).from(reports).orderBy(desc(reports.date));
+  return rows.map((r) => r.date);
+}
