@@ -7,10 +7,12 @@ Công cụ hỗ trợ PM: mỗi ngày làm việc nhắc việc trễ trên Goog
 ```bash
 npm install
 cp .env.example .env.local   # rồi điền giá trị thật
-npx drizzle-kit migrate
+npm run db:migrate           # chạy migration với DATABASE_URL trong .env.local
 npm run dev
 npm test
 ```
+
+`drizzle-kit` không tự đọc `.env.local`, nên `npm run db:migrate` nạp file này qua `node --env-file=.env.local`. Nếu không có `.env.local`, truyền biến trực tiếp: `DATABASE_URL='postgres://…' npx drizzle-kit migrate`.
 
 ## Triển khai (runbook)
 
@@ -23,7 +25,7 @@ Thực hiện đúng thứ tự dưới đây. `{APP_URL}` là URL gốc của w
 3. Tạo **service account**, tạo key dạng JSON và tải về. Dán toàn bộ nội dung file vào biến `GOOGLE_SERVICE_ACCOUNT_JSON` (thành một dòng).
 4. Trong trang cấu hình Chat app (Google Chat API → Configuration):
    - Tên app: `subPM`.
-   - Connection settings → **HTTP endpoint URL** = `{APP_URL}/api/chat`. Hiện chưa dùng (bot chưa nghe tin nhắn, sẽ dùng ở Kế hoạch 2), có thể đặt trước.
+   - Connection settings → chọn kiểu kết nối **HTTP endpoint URL**, URL = `{APP_URL}/api/chat`. Hiện chưa dùng (bot chưa nghe tin nhắn, sẽ dùng ở Kế hoạch 2), có thể đặt trước.
    - Visibility: giới hạn hiển thị trong domain của công ty.
 
 ### 2. Admin Workspace và các group
@@ -31,7 +33,7 @@ Thực hiện đúng thứ tự dưới đây. `{APP_URL}` là URL gốc của w
 1. Quản trị viên Workspace cho phép app subPM trong domain.
 2. Thêm bot vào từng group Chat của dự án.
 3. Lấy space id của group: mở group trên trình duyệt, URL có dạng `.../room/XXXX`, thì space id là `spaces/XXXX`.
-4. **PM mở tin nhắn riêng (DM) với bot một lần.** Bot chỉ nhắn riêng được cho người đã mở chat với nó.
+4. **PM mở tin nhắn riêng (DM) với bot một lần.** Bot chỉ nhắn riêng được cho người đã mở chat với nó. Sau đó nhớ nhập PM chat user id (`users/…`) ở mục **Lịch** trong trang Cài đặt (bước 7) — thiếu id này báo cáo chiều chỉ được lưu trên web, không gửi qua Chat.
 5. Chat user id của từng thành viên là số id người dùng Google (tìm qua Admin console hoặc People API). Hiện phải nhập tay trong trang Cài đặt.
 
 ### 3. OAuth client cho đăng nhập
@@ -40,10 +42,12 @@ Tạo OAuth client loại **Web application** trong Google Cloud. Authorized red
 
 ### 4. Neon
 
-Tạo database trên Neon, đặt chuỗi kết nối vào `DATABASE_URL`, rồi chạy:
+Tạo database trên Neon, đặt chuỗi kết nối vào `DATABASE_URL` (trong `.env.local`), rồi chạy:
 
 ```bash
-npx drizzle-kit migrate
+npm run db:migrate
+# hoặc, không dùng .env.local:
+DATABASE_URL='postgres://…' npx drizzle-kit migrate
 ```
 
 ### 5. Vercel
@@ -59,12 +63,14 @@ Tạo 2 job với cấu hình:
 - Phương thức/URL: `POST {APP_URL}/api/cron/tick`
 - Header: `Authorization: Bearer <CRON_SECRET>`
 - Timezone: `Asia/Ho_Chi_Minh`
-- Giờ chạy: `9:00` và `17:00`, thứ 2 đến thứ 6
+- Giờ chạy: `9:00` và `17:00`, **mọi ngày (thứ 2 – chủ nhật)**
 - Bật thông báo email khi job lỗi
+
+Để cron chạy cả tuần: app tự bỏ qua ngày không làm việc và ngày nghỉ theo mục **Lịch** trong trang Cài đặt, nên đổi ngày làm việc (ví dụ làm thêm thứ 7) chỉ cần sửa trên web, không phải sửa cron-job.org.
 
 ### 7. Cấu hình trên web
 
-Đăng nhập, vào **Cài đặt** → Backlog → Dự án → **Đồng bộ thành viên** → nhập Chat user id cho từng thành viên → bấm **Chạy ngay** để thử.
+Đăng nhập, vào **Cài đặt** → Backlog → Dự án → **Đồng bộ từ Backlog** → nhập Chat user id cho từng thành viên → nhập **PM chat user id** (`users/…`) ở mục **Lịch** → bấm **Chạy ngay** để thử, rồi xem kết quả ở mục **Lịch sử chạy** (tải lại trang sau ít giây).
 
 ## Giới hạn hiện tại
 
