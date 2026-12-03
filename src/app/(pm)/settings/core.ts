@@ -43,7 +43,15 @@ export async function saveBacklogConfigCore(
   form: { spaceUrl: string; apiKey?: string },
 ): Promise<{ ok: boolean; message: string }> {
   const spaceUrl = form.spaceUrl.trim();
-  if (!/^https?:\/\/\S+$/.test(spaceUrl)) throw new ValidationError('URL Backlog không hợp lệ');
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(spaceUrl);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
+    throw new ValidationError('URL Backlog không hợp lệ (phải bắt đầu bằng https://)');
+  }
   const apiKey = form.apiKey?.trim();
   await repo.updateSettings(db, { backlogSpaceUrl: spaceUrl, ...(apiKey ? { backlogApiKey: apiKey } : {}) });
 

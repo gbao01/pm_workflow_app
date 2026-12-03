@@ -49,9 +49,19 @@ export class BacklogClient {
   private async get(path: string, params: URLSearchParams = new URLSearchParams()): Promise<any> {
     const qs = new URLSearchParams({ apiKey: this.apiKey });
     params.forEach((v, k) => qs.append(k, v));
-    const res = await this.fetchFn(`${this.baseUrl}${path}?${qs.toString()}`);
+    // Never let the apiKey (in the query string) reach an error message.
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.baseUrl}${path}?${qs.toString()}`);
+    } catch {
+      throw new Error(`Không gọi được Backlog tại ${path}`);
+    }
     if (!res.ok) throw new BacklogError(res.status, path);
-    return res.json();
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(`Backlog trả về dữ liệu không hợp lệ tại ${path}`);
+    }
   }
 
   async getProject(key: string): Promise<{ id: number; name: string }> {

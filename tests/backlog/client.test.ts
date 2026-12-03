@@ -16,6 +16,23 @@ const rawIssue = (i: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+describe('BacklogClient secret hygiene', () => {
+  it('does not leak apiKey when fetch throws', async () => {
+    const fetchFn = vi.fn().mockRejectedValue(new TypeError('Failed to parse URL from https://x/api?apiKey=SECRETKEY'));
+    const c = new BacklogClient('https://x', 'SECRETKEY', fetchFn as unknown as typeof fetch);
+    const err = await c.getProject('P').catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).not.toContain('SECRETKEY');
+    expect(err.message).toContain('/api/v2/projects/P');
+  });
+  it('does not leak apiKey when body is not JSON', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('<html>', { status: 200 }));
+    const c = new BacklogClient('https://x', 'SECRETKEY', fetchFn as unknown as typeof fetch);
+    const err = await c.getProject('P').catch((e) => e);
+    expect(err.message).not.toContain('SECRETKEY');
+  });
+});
+
 describe('BacklogClient', () => {
   it('listIssues builds query and paginates until a short page', async () => {
     const fetchFn = vi

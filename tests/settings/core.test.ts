@@ -114,6 +114,12 @@ describe('saveBacklogConfigCore', () => {
     expect(await repo.getBacklogApiKey(db)).toBe('k1');
     expect((await repo.getSettings(db)).backlogSpaceUrl).toBe('https://b.backlog.com');
   });
+  it('rejects malformed or non-http URLs', async () => {
+    for (const spaceUrl of ['https://[bad', 'ftp://a.com', 'abc']) {
+      await expect(saveBacklogConfigCore(db, backlog, { spaceUrl, apiKey: 'zzz' })).rejects.toThrow(/URL Backlog/);
+    }
+    expect(await repo.getBacklogApiKey(db)).toBe('k1');
+  });
   it('replaces key when given', async () => {
     await saveBacklogConfigCore(db, backlog, { spaceUrl: 'https://b.backlog.com', apiKey: 'k2' });
     expect(await repo.getBacklogApiKey(db)).toBe('k2');
