@@ -23,6 +23,9 @@ const DAYS = [
   [7, 'CN'],
 ] as const;
 
+const SLOT_LABEL: Record<string, string> = { morning: 'Nhắc sáng', report: 'Báo cáo chiều' };
+const STATUS_LABEL: Record<string, string> = { running: 'Đang chạy', success: 'Thành công', failed: 'Lỗi' };
+
 async function statusRows(
   settings: { backlogSpaceUrl: string },
   apiKey: string | null,
@@ -45,11 +48,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const projects = await repo.listAllProjects(db);
   const memberLists = await Promise.all(projects.map((p) => repo.listProjectMembers(db, p.id)));
   const statuses = await Promise.all(projects.map((p) => statusRows(settings, apiKey, p)));
+  const runs = await repo.listRecentRuns(db);
+  const missingPmChat = !settings.pmChatUserId?.trim();
 
   return (
     <>
       <h1>Cài đặt</h1>
       {msg && <p role="status" className="msg">{msg}</p>}
+      {missingPmChat && (
+        <div role="alert" className="msg warning">
+          <strong>Chưa cấu hình PM chat user id.</strong> Báo cáo chiều sẽ không gửi được qua Google Chat
+          (vẫn được lưu trên web). Nhập PM chat user id (dạng <code>users/…</code>) ở mục Lịch bên dưới.
+        </div>
+      )}
 
       <section>
         <h2>Backlog</h2>
@@ -162,6 +173,30 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section>
         <h2>Chạy ngay</h2>
         <RunButtons />
+      </section>
+
+      <section>
+        <h2>Lịch sử chạy</h2>
+        {runs.length === 0 ? (
+          <p>Chưa có lần chạy nào trong 7 ngày qua.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr><th>Ngày</th><th>Mốc</th><th>Phạm vi</th><th>Trạng thái</th><th>Lỗi</th></tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.date}</td>
+                  <td>{SLOT_LABEL[r.slot] ?? r.slot}</td>
+                  <td>{r.scope === 'digest' ? 'Tất cả dự án' : r.scope}</td>
+                  <td>{STATUS_LABEL[r.status] ?? r.status}</td>
+                  <td>{r.error ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     </>
   );

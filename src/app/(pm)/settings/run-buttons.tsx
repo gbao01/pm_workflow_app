@@ -15,7 +15,11 @@ export function RunButtons() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ slot }),
       });
-      setMsg(res.ok ? 'Đã gửi yêu cầu chạy' : `Lỗi: ${res.status}`);
+      setMsg(
+        res.ok
+          ? 'Đã gửi yêu cầu chạy — xem kết quả ở Lịch sử chạy (tải lại trang sau ít giây). Nếu mốc này đã chạy thành công hôm nay thì sẽ được bỏ qua.'
+          : `Lỗi: ${res.status}`,
+      );
     } catch (err) {
       setMsg(`Lỗi: ${err instanceof Error ? err.message : String(err)}`);
     } finally {

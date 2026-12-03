@@ -45,4 +45,12 @@ describe('POST /api/admin/run', () => {
     await afterCbs[0]();
     expect(handleTick).toHaveBeenCalledWith({}, { slot: 'report' });
   });
+  it('logs the run result', async () => {
+    authMock.mockResolvedValue({ user: { email: 'pm@acme.com' } });
+    vi.mocked(handleTick).mockResolvedValueOnce({ slot: 'report', date: '2026-12-03', result: 'sent' });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await POST(req({ slot: 'report' }));
+    await afterCbs[0]();
+    expect(spy).toHaveBeenCalledWith('[tick]', JSON.stringify({ slot: 'report', date: '2026-12-03', result: 'sent' }));
+  });
 });

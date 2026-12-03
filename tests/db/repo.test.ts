@@ -96,3 +96,26 @@ describe('projects/members/reminders/reports', () => {
     expect(await repo.listReportDates(db)).toEqual(['2026-12-03', '2026-12-02']);
   });
 });
+
+describe('listRecentRuns / listRunsOn', () => {
+  const t = (s: string) => new Date(s);
+  it('returns runs of the last N days, date desc then updatedAt desc', async () => {
+    await repo.claimRun(db, 'A', 'morning', '2026-11-20', t('2026-11-20T02:00:00Z'));
+    await repo.claimRun(db, 'A', 'morning', '2026-12-02', t('2026-12-02T02:00:00Z'));
+    await repo.claimRun(db, 'A', 'morning', '2026-12-03', t('2026-12-03T02:00:00Z'));
+    await repo.claimRun(db, 'digest', 'report', '2026-12-03', t('2026-12-03T10:00:00Z'));
+    const rows = await repo.listRecentRuns(db, 7, '2026-12-03');
+    expect(rows.map((r) => [r.date, r.scope, r.slot, r.status, r.error])).toEqual([
+      ['2026-12-03', 'digest', 'report', 'running', null],
+      ['2026-12-03', 'A', 'morning', 'running', null],
+      ['2026-12-02', 'A', 'morning', 'running', null],
+    ]);
+  });
+  it('listRunsOn filters by date and slot', async () => {
+    await repo.claimRun(db, 'A', 'morning', '2026-12-03', t('2026-12-03T02:00:00Z'));
+    await repo.claimRun(db, 'digest', 'report', '2026-12-03', t('2026-12-03T10:00:00Z'));
+    await repo.claimRun(db, 'B', 'morning', '2026-12-02', t('2026-12-02T02:00:00Z'));
+    const rows = await repo.listRunsOn(db, '2026-12-03', 'morning');
+    expect(rows.map((r) => r.scope)).toEqual(['A']);
+  });
+});

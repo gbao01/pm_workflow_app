@@ -16,6 +16,8 @@ export interface ProjectDaily {
   silent: { issueKey: string; summary: string; assigneeName: string | null; attempt: number }[];
   /** Milestones due within 7 days that still have overdue tasks. */
   milestoneRisks: { milestone: string; releaseDueDate: string; overdueCount: number }[];
+  /** Error of today's morning reminder run for this project, if it failed. */
+  morningError?: string;
 }
 
 export interface DailyReportData {
@@ -27,10 +29,16 @@ export interface DailyReportData {
 export const NO_OPEN_STATUS = 'Chưa có trạng thái nào thuộc nhóm "mở" trong ánh xạ trạng thái';
 export const NO_KEY = 'Chưa cấu hình Backlog API key';
 
+export interface CollectContext {
+  apiKey: string | null;
+  backlogSpaceUrl: string;
+}
+
 export async function collectProjectDaily(
   deps: Deps,
   project: Project,
   date: string,
+  ctx?: CollectContext,
 ): Promise<ProjectDaily> {
   const out: ProjectDaily = {
     projectKey: project.backlogProjectKey,
@@ -42,9 +50,9 @@ export async function collectProjectDaily(
     milestoneRisks: [],
   };
   try {
-    const apiKey = await repo.getBacklogApiKey(deps.db);
+    const apiKey = ctx ? ctx.apiKey : await repo.getBacklogApiKey(deps.db);
     if (!apiKey) throw new Error(NO_KEY);
-    const { backlogSpaceUrl } = await repo.getSettings(deps.db);
+    const backlogSpaceUrl = ctx ? ctx.backlogSpaceUrl : (await repo.getSettings(deps.db)).backlogSpaceUrl;
     const backlog = deps.backlog(apiKey, backlogSpaceUrl);
 
     const openIds = statusIdsIn(project.statusMap, 'open');
@@ -133,6 +141,7 @@ export function buildDigest(data: DailyReportData, appUrl: string): string {
         ? `*${p.projectName}*: ✅ ${p.doneToday.length} · ⚠️ ${p.overdue.length} · 🔕 ${p.silent.length}`
         : `❗ *${p.projectName}*: lỗi — ${p.error ?? 'không rõ'}`,
     );
+    if (p.morningError !== undefined) lines.push(`❗ *${p.projectName}*: nhắc sáng lỗi — ${p.morningError}`);
   }
   lines.push(`Chi tiết: ${appUrl}/reports/${data.date}`);
   return lines.join('\n');

@@ -11,4 +11,5 @@ label { display: block; margin: 0.4rem 0; }
 .row { display: flex; gap: 1rem; align-items: center; }
 .row label { margin: 0; }
 .msg { background: #eef6ff; padding: 0.5rem; border-radius: 4px; }
+.msg.warning { background: #fff4e5; border: 1px solid #f0a040; }
 input[type='text'], input:not([type]), input[type='password'] { min-width: 18rem; }

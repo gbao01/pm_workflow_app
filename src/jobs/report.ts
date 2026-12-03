@@ -1,10 +1,18 @@
 import * as repo from '@/db/repo';
 import { env } from '@/lib/env';
-import { buildDigest, collectProjectDaily, type DailyReportData, type ProjectDaily } from '@/domain/report';
+import {
+  buildDigest,
+  collectProjectDaily,
+  type CollectContext,
+  type DailyReportData,
+  type ProjectDaily,
+} from '@/domain/report';
 import type { Deps } from '@/jobs/deps';
 
 const SCOPE = 'digest';
 const SLOT = 'report';
+export const NO_PM_CHAT_USER =
+  'Chưa cấu hình PM chat user id — không gửi được báo cáo qua Google Chat';
 
 export async function runReport(
   deps: Deps,
@@ -15,12 +23,27 @@ export async function runReport(
   if (!(await repo.claimRun(db, SCOPE, SLOT, date, deps.now()))) return 'skipped';
   try {
     const projects = await repo.listEnabledProjects(db);
+    // Read shared config once for all projects.
+    const settings = await repo.getSettings(db);
+    let ctx: CollectContext | Error;
+    try {
+      ctx = { apiKey: await repo.getBacklogApiKey(db), backlogSpaceUrl: settings.backlogSpaceUrl };
+    } catch (err) {
+      ctx = err instanceof Error ? err : new Error(String(err));
+    }
+    const morningErrors = new Map<string, string>();
+    for (const r of await repo.listRunsOn(db, date, 'morning')) {
+      if (r.status === 'failed') morningErrors.set(r.scope, r.error ?? 'không rõ');
+    }
+
     const results: ProjectDaily[] = [];
     for (const project of projects) {
+      let daily: ProjectDaily;
       try {
-        results.push(await collectProjectDaily(deps, project, date));
+        if (ctx instanceof Error) throw ctx;
+        daily = await collectProjectDaily(deps, project, date, ctx);
       } catch (err) {
-        results.push({
+        daily = {
           projectKey: project.backlogProjectKey,
           projectName: project.name,
           ok: false,
@@ -29,8 +52,11 @@ export async function runReport(
           overdue: [],
           silent: [],
           milestoneRisks: [],
-        });
+        };
       }
+      const morningError = morningErrors.get(project.backlogProjectKey);
+      if (morningError !== undefined) daily.morningError = morningError;
+      results.push(daily);
     }
     const data: DailyReportData = { date, projects: results, aiSummary: null };
     try {
@@ -40,8 +66,12 @@ export async function runReport(
     }
     const digest = buildDigest(data, env.APP_URL);
     await repo.saveReport(db, date, digest, data);
-    const settings = await repo.getSettings(db);
-    await deps.chat.postToUserDm(settings.pmChatUserId ?? 'users/' + env.PM_EMAIL, digest);
+    const pmChatUserId = settings.pmChatUserId?.trim();
+    if (!pmChatUserId) {
+      await repo.finishRun(db, SCOPE, SLOT, date, false, NO_PM_CHAT_USER);
+      return 'failed';
+    }
+    await deps.chat.postToUserDm(pmChatUserId, digest);
     await repo.finishRun(db, SCOPE, SLOT, date, true);
     return 'sent';
   } catch (err) {

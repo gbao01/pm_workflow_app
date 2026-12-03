@@ -47,4 +47,20 @@ describe('POST /api/cron/tick', () => {
     await expect(afterCbs[0]()).resolves.toBeUndefined();
     expect(spy).toHaveBeenCalled();
   });
+  it('logs the tick result', async () => {
+    vi.mocked(handleTick).mockResolvedValueOnce({ slot: 'morning', date: '2026-12-03', result: [] });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await POST(req('Bearer sekret'));
+    await afterCbs[0]();
+    expect(spy).toHaveBeenCalledWith('[tick]', JSON.stringify({ slot: 'morning', date: '2026-12-03', result: [] }));
+  });
+  it('500 with clear error when CRON_SECRET is unset', async () => {
+    delete process.env.CRON_SECRET;
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await POST(req('Bearer sekret'));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'CRON_SECRET chưa được cấu hình' });
+    expect(spy).toHaveBeenCalled();
+    expect(afterCbs).toHaveLength(0);
+  });
 });

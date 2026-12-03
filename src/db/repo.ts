@@ -1,9 +1,10 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { cronRuns, members, projectMembers, projects, reminders, reports, settings } from '@/db/schema';
 import type { Member, Project, Settings } from '@/db/schema';
 import type { DailyReportData } from '@/domain/report';
 import { decrypt, encrypt } from '@/lib/crypto';
+import { ictDate } from '@/lib/time';
 
 const RUNNING_TTL_MS = 10 * 60_000;
 
@@ -41,6 +42,26 @@ export async function finishRun(
     .update(cronRuns)
     .set({ status: ok ? 'success' : 'failed', error: ok ? null : (error ?? null), updatedAt: new Date() })
     .where(and(eq(cronRuns.scope, scope), eq(cronRuns.slot, slot), eq(cronRuns.date, date)));
+}
+
+/** cron_runs of the last `days` days (including `today`), newest first. */
+export async function listRecentRuns(db: Db, days = 7, today: string = ictDate(new Date())) {
+  const from = new Date(`${today}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  const fromDate = from.toISOString().slice(0, 10);
+  return db
+    .select()
+    .from(cronRuns)
+    .where(gte(cronRuns.date, fromDate))
+    .orderBy(desc(cronRuns.date), desc(cronRuns.updatedAt), desc(cronRuns.id));
+}
+
+export async function listRunsOn(db: Db, date: string, slot: string) {
+  return db
+    .select()
+    .from(cronRuns)
+    .where(and(eq(cronRuns.date, date), eq(cronRuns.slot, slot)))
+    .orderBy(cronRuns.id);
 }
 
 export async function getSettings(db: Db): Promise<Settings> {

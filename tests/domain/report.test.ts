@@ -150,6 +150,28 @@ describe('buildDigest', () => {
       ].join('\n'),
     );
   });
+  it('adds morning-failure line after the project line', () => {
+    const data: DailyReportData = {
+      date: DATE,
+      aiSummary: null,
+      projects: [
+        { ...base, projectKey: 'A', projectName: 'Alpha', ok: true, morningError: 'chat down' },
+        { ...base, projectKey: 'B', projectName: 'Beta', ok: false, error: 'boom', morningError: 'x' },
+      ],
+    };
+    expect(buildDigest(data, 'https://app.test')).toBe(
+      [
+        '📊 *Báo cáo cuối ngày 03/12*',
+        '✅ 0 xong · ⚠️ 0 trễ · 🔕 0 chưa phản hồi',
+        '',
+        '*Alpha*: ✅ 0 · ⚠️ 0 · 🔕 0',
+        '❗ *Alpha*: nhắc sáng lỗi — chat down',
+        '❗ *Beta*: lỗi — boom',
+        '❗ *Beta*: nhắc sáng lỗi — x',
+        'Chi tiết: https://app.test/reports/2026-12-03',
+      ].join('\n'),
+    );
+  });
   it('includes ai summary block', () => {
     const out = buildDigest({ date: DATE, aiSummary: '- rủi ro', projects: [] }, 'https://a');
     expect(out).toBe(

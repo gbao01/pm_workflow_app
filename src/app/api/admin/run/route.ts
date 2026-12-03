@@ -23,7 +23,8 @@ export async function POST(req: Request) {
   }
   after(async () => {
     try {
-      await handleTick(makeDeps(), { slot });
+      const result = await handleTick(makeDeps(), { slot });
+      console.log('[tick]', JSON.stringify(result));
     } catch (err) {
       console.error('manual run failed', err);
     }
